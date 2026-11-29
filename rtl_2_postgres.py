@@ -18,6 +18,11 @@ Each line is dispatched to whichever endpoint(s) match the fields
 actually present in it -- there's no cross-packet state to track, every
 line is handled independently.
 
+Every decoded line, for any model (neighbours' devices included), is
+also POSTed unmodified to /v1/rtl433/packets -- an append-only log that
+keeps the -M level signal fields (rssi/snr/noise) and anything else a
+decoder emits that the typed endpoints don't store.
+
 No database credentials are needed here at all: every reading goes
 through the API rather than a direct SQL connection (the previous
 version of this script connected to Postgres directly with a hardcoded
@@ -209,6 +214,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     # necessarily still relevant, so it's now opt-in via env var rather than
     # baked into the code -- set EXCLUDE_SENSOR_IDS=8 to restore it.
     exclude_ids = env_int_set("EXCLUDE_SENSOR_IDS")
+    # Compared as strings: some non-Acurite decoders emit non-numeric ids.
+    exclude_id_strs = {str(i) for i in exclude_ids}
 
     pusher = Pusher(api_base_url, args.verbose)
 
@@ -227,7 +234,15 @@ def main(argv: Sequence[str] | None = None) -> int:
             continue
 
         sensor_id = reading.get("id")
-        if sensor_id is None or int(sensor_id) in exclude_ids:
+        if sensor_id is not None and str(sensor_id) in exclude_id_strs:
+            continue
+
+        # Every decoded packet -- any model, neighbours' devices included,
+        # signal levels and all -- goes to the append-only packet log
+        # first, before the Acurite-only typed dispatch below.
+        pusher.push("rtl433/packets", reading, f"{model} {sensor_id} packet")
+
+        if sensor_id is None:
             continue
         id_channel = str(sensor_id)
 

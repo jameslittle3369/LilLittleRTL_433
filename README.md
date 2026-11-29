@@ -14,6 +14,7 @@ whichever endpoint(s) match the fields actually present in it:
 | `wind_avg_mi_h` + `wind_dir_deg` | `POST /v1/anemometers/{id_channel}/log` |
 | `rain_in` | `POST /v1/raingauges/{id_channel}/log` |
 | `uvi` + `lux` | `POST /v1/photo-uvmeters/{id_channel}/log` |
+| every decoded line, any model (raw, incl. `-M level` rssi/snr/noise) | `POST /v1/rtl433/packets` |
 
 [rtl_433]: https://github.com/merbanan/rtl_433
 
@@ -41,7 +42,7 @@ Paired with `rtl_433` as a continuous pipeline (this is how it runs in
 production, via a systemd service -- see `sensors-ansible/roles/app`):
 
 ```bash
-rtl_433 -F json -R <acurite-tower-protocol-id> -R <acurite-atlas-protocol-id> \
+rtl_433 -F json -M level -M protocol -R <acurite-tower-protocol-id> -R <acurite-atlas-protocol-id> \
   | python rtl_2_postgres.py
 ```
 
